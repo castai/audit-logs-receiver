@@ -88,10 +88,10 @@ To install Audit Logs receiver's release:
   * set `castai.apiKey` property to your CAST AI [API Access key](https://docs.cast.ai/docs/authentication#obtaining-api-access-key)
   * deploy the chart:
 ```shell
-helm install logs-receiver castai-helm/castai-audit-logs-receiver \ 
+helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs \
-  --create-namespace \ 
-  --set castai.apiKey=<api_access_key>
+  --create-namespace \
+  --set castai.apiKey="<api_access_key>" \
   --set castai.apiURL="https://api.cast.ai"
 ```
 Default installation uses [debug](https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/debugexporter) as main log exporter but this can be changed by overriding chart's `config` property with desired collector's pipeline setup.  `collector-config.yaml` files for different exporter setups can be found in [examples](./examples/) directory for both reference and to create `values.yaml` file to pass to Helm chart.
@@ -132,7 +132,7 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key>
+  --set castai.apiKey="<api_access_key>" \
   --set castai.apiURL="https://api.cast.ai" \
   --values values.yaml
 ```
@@ -184,10 +184,11 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key>
+  --set castai.apiKey="<api_access_key>" \
+  --set castai.clusterID="<clusterid>" \
   --set castai.apiURL="https://api.cast.ai" \
-  --set config.exporters.datadog.api.key=<DD_API_KEY> \
-  --set config.exporters.datadog.api.site=<DD_SITE> \
+  --set config.exporters.datadog.api.key="<DD_API_KEY>" \
+  --set config.exporters.datadog.api.site="<DD_SITE>" \
   --values values.yaml
 ```
 
@@ -263,11 +264,11 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key> \
-  --set castai.clusterID=<clusterid> \
+  --set castai.apiKey="<api_access_key>" \
+  --set castai.clusterID="<clusterid>" \
   --set castai.apiURL="https://api.cast.ai" \
-  --set config.exporters.splunk_hec.token=<SPLUNK_HEC_TOKEN> \
-  --set config.exporters.splunk_hec.endpoint=<SPLUNK_SITE> \
+  --set config.exporters.splunk_hec.token="<SPLUNK_HEC_TOKEN>" \
+  --set config.exporters.splunk_hec.endpoint="<SPLUNK_SITE>" \
   --values values.yaml
 ```
 
@@ -279,12 +280,17 @@ To see all chart values that can be customized, run:
 helm show values castai-helm/castai-audit-logs-receiver
 ```
 
-### Audit Logs V2 Receiver (Alpha)
+### Audit Logs V2 Receiver (Beta)
 
-An experimental v2 receiver (`castai_audit_logs_v2`) is available for early testing. It polls the CAST AI Audit API v2 and supports the richer v2 event schema with seven filter dimensions. It is **alpha** and not production-ready — intended for friendly users to evaluate before it eventually replaces v1.
+The v2 receiver (`castai_audit_logs_v2`) polls the CAST AI Audit API v2 and maps the richer v2 event schema to OpenTelemetry log records. It is in **beta**: it has been tested with friendly users against realistic workloads, and its configuration surface and attribute mapping are considered stable — any breaking changes will be announced in advance and accompanied by a migration note. The v1 receiver (`castai_audit_logs`) remains available, and is still the receiver deployed by the Helm chart by default.
 
-For setup, configuration, and examples, see the [V2 Receiver guide](./auditlogsreceiver/v2/README.md).
+On top of the seven filter dimensions (clusters, domains, resources, actions, sources, severity and full-text search), v2 supports:
+- Optional inclusion of the full event body (`include_body`)
+- Reliable checkpoint persistence and an initial `lookback` window
+- Ingestion of a whole enterprise organization tree with a single receiver and a single API key (`enterprise`)
+
+For setup, configuration, attribute mapping and examples, see the [V2 Receiver guide](./auditlogsreceiver/v2/README.md). For moving from v1, see the [V1 to V2 migration notes](./auditlogsreceiver/v2/README.md#v1-to-v2-migration-notes).
 
 ## License
 
-Code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for complete details, including software and third-party licenses and permissions.     
+Code is licensed under the [Apache License 2.0](LICENSE).

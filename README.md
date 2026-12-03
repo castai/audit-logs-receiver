@@ -88,10 +88,10 @@ To install Audit Logs receiver's release:
   * set `castai.apiKey` property to your CAST AI [API Access key](https://docs.cast.ai/docs/authentication#obtaining-api-access-key)
   * deploy the chart:
 ```shell
-helm install logs-receiver castai-helm/castai-audit-logs-receiver \ 
+helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs \
-  --create-namespace \ 
-  --set castai.apiKey=<api_access_key>
+  --create-namespace \
+  --set castai.apiKey="<api_access_key>" \
   --set castai.apiURL="https://api.cast.ai"
 ```
 Default installation uses [debug](https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/debugexporter) as main log exporter but this can be changed by overriding chart's `config` property with desired collector's pipeline setup.  `collector-config.yaml` files for different exporter setups can be found in [examples](./examples/) directory for both reference and to create `values.yaml` file to pass to Helm chart.
@@ -132,7 +132,7 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key>
+  --set castai.apiKey="<api_access_key>" \
   --set castai.apiURL="https://api.cast.ai" \
   --values values.yaml
 ```
@@ -184,10 +184,11 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key>
+  --set castai.apiKey="<api_access_key>" \
+  --set castai.clusterID="<clusterid>" \
   --set castai.apiURL="https://api.cast.ai" \
-  --set config.exporters.datadog.api.key=<DD_API_KEY> \
-  --set config.exporters.datadog.api.site=<DD_SITE> \
+  --set config.exporters.datadog.api.key="<DD_API_KEY>" \
+  --set config.exporters.datadog.api.site="<DD_SITE>" \
   --values values.yaml
 ```
 
@@ -263,11 +264,11 @@ config:
 ```shell
 helm install logs-receiver castai-helm/castai-audit-logs-receiver \
   --namespace=castai-logs --create-namespace \
-  --set castai.apiKey=<api_access_key> \
-  --set castai.clusterID=<clusterid> \
+  --set castai.apiKey="<api_access_key>" \
+  --set castai.clusterID="<clusterid>" \
   --set castai.apiURL="https://api.cast.ai" \
-  --set config.exporters.splunk_hec.token=<SPLUNK_HEC_TOKEN> \
-  --set config.exporters.splunk_hec.endpoint=<SPLUNK_SITE> \
+  --set config.exporters.splunk_hec.token="<SPLUNK_HEC_TOKEN>" \
+  --set config.exporters.splunk_hec.endpoint="<SPLUNK_SITE>" \
   --values values.yaml
 ```
 

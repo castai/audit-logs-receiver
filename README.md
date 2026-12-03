@@ -279,11 +279,16 @@ To see all chart values that can be customized, run:
 helm show values castai-helm/castai-audit-logs-receiver
 ```
 
-### Audit Logs V2 Receiver (Alpha)
+### Audit Logs V2 Receiver (Beta)
 
-An experimental v2 receiver (`castai_audit_logs_v2`) is available for early testing. It polls the CAST AI Audit API v2 and supports the richer v2 event schema with seven filter dimensions. It is **alpha** and not production-ready — intended for friendly users to evaluate before it eventually replaces v1.
+The v2 receiver (`castai_audit_logs_v2`) polls the CAST AI Audit API v2 and maps the richer v2 event schema to OpenTelemetry log records. It is in **beta**: it has been tested with friendly users against realistic workloads, and its configuration surface and attribute mapping are considered stable — any breaking changes will be announced in advance and accompanied by a migration note. The v1 receiver (`castai_audit_logs`) remains available, and is still the receiver deployed by the Helm chart by default.
 
-For setup, configuration, and examples, see the [V2 Receiver guide](./auditlogsreceiver/v2/README.md).
+On top of the seven filter dimensions (clusters, domains, resources, actions, sources, severity and full-text search), v2 supports:
+- Optional inclusion of the full event body (`include_body`)
+- Reliable checkpoint persistence and an initial `lookback` window
+- Ingestion of a whole enterprise organization tree with a single receiver and a single API key (`enterprise`)
+
+For setup, configuration, attribute mapping and examples, see the [V2 Receiver guide](./auditlogsreceiver/v2/README.md). For moving from v1, see the [V1 to V2 migration notes](./auditlogsreceiver/v2/README.md#v1-to-v2-migration-notes).
 
 ## License
 

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/go-resty/resty/v2"
-	"github.com/samber/lo"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/pdata/pcommon"
@@ -102,7 +101,7 @@ func (a *auditLogsReceiver) poll(ctx context.Context, stopFunc func()) error {
 
 	// ToDate is present when exporter is restarted in the middle of pagination; ToDate is shifted with every page.
 	if pollData.ToDate == nil {
-		pollData.ToDate = lo.ToPtr(time.Now())
+		pollData.ToDate = new(time.Now())
 		pollData.NextCheckPoint = pollData.ToDate
 
 		// Saving state, as fromDate and toDate are fixed from now on.
@@ -158,7 +157,13 @@ func (a *auditLogsReceiver) poll(ctx context.Context, stopFunc func()) error {
 		}
 
 		// Shifting ToDate towards the current check point with every processed page.
+		// The API rounds query bounds to whole minutes, so returned events can be
+		// older than the check point; the frontier is clamped to keep the persisted
+		// state valid for the startup validation.
 		pollData.ToDate = lastAuditLogTimestamp
+		if pollData.ToDate.Before(pollData.CheckPoint) {
+			pollData.ToDate = new(pollData.CheckPoint)
+		}
 		err = a.storage.Save(pollData)
 		if err != nil {
 			return err
@@ -198,7 +203,7 @@ func (a *auditLogsReceiver) poll(ctx context.Context, stopFunc func()) error {
 	return nil
 }
 
-func (a *auditLogsReceiver) processResponseBody(ctx context.Context, body []byte) (map[string]interface{}, *time.Time, error) {
+func (a *auditLogsReceiver) processResponseBody(ctx context.Context, body []byte) (map[string]any, *time.Time, error) {
 	var auditLogsMap map[string]interface{}
 	err := json.Unmarshal(body, &auditLogsMap)
 	if err != nil {

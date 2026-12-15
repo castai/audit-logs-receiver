@@ -292,6 +292,7 @@ func TestPoll(t *testing.T) {
 		}
 		err := receiver.poll(ctx, nil)
 		r.NoError(err)
+		r.Equal(0, allowedCalls)
 	})
 
 	t.Run("when polling audit logs using correct parameters and pagination is involved then a response is processed correctly", func(t *testing.T) {

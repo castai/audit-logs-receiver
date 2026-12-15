@@ -159,3 +159,61 @@ func TestPersistentStorageValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestPersistentStorageRepair(t *testing.T) {
+	now := time.Now()
+
+	tests := []struct {
+		name     string
+		pollData PollData
+		want     *time.Time
+	}{
+		{
+			name: "to_date before check_point is clamped to check_point",
+			pollData: PollData{
+				CheckPoint:     now,
+				NextCheckPoint: lo.ToPtr(now.Add(2 * time.Second)),
+				ToDate:         lo.ToPtr(now.Add(-1 * time.Second)),
+			},
+			want: &now,
+		},
+		{
+			name: "to_date after check_point is left as is",
+			pollData: PollData{
+				CheckPoint:     now,
+				NextCheckPoint: lo.ToPtr(now.Add(2 * time.Second)),
+				ToDate:         lo.ToPtr(now.Add(1 * time.Second)),
+			},
+			want: lo.ToPtr(now.Add(1 * time.Second)),
+		},
+		{
+			name: "missing to_date is left as is",
+			pollData: PollData{
+				CheckPoint:     now,
+				NextCheckPoint: nil,
+				ToDate:         nil,
+			},
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &persistentStorage{
+				inMemoryStorage: inMemoryStorage{
+					logger:   zap.L(),
+					pollData: tt.pollData,
+				},
+			}
+			s.repair()
+			if tt.want == nil {
+				if s.Get().ToDate != nil {
+					t.Errorf("repair() to_date = %v, want nil", s.Get().ToDate)
+				}
+				return
+			}
+			if !s.Get().ToDate.Equal(*tt.want) {
+				t.Errorf("repair() to_date = %v, want %v", s.Get().ToDate, tt.want)
+			}
+		})
+	}
+}

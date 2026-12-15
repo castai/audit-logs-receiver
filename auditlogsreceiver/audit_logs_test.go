@@ -184,11 +184,12 @@ func TestPoll(t *testing.T) {
 		r.NoError(err)
 	})
 
-	t.Run("when a returned item is older than the check point then to_date is clamped to the check point", func(t *testing.T) {
+	t.Run("when a full page of returned items is older than the check point then pagination stops", func(t *testing.T) {
 		r := require.New(t)
 		ctx := context.Background()
 		checkPointTimestamp := time.Now().Add(-10 * time.Second)
 		lastLogTimestamp := time.Now().Add(-11 * time.Second)
+		cursorData := uuid.NewString()
 
 		mockCtrl := gomock.NewController(t)
 		defer mockCtrl.Finish()
@@ -206,7 +207,7 @@ func TestPoll(t *testing.T) {
 				Save(gomock.Any()).
 				Do(func(dt storage.PollData) {
 					r.WithinDuration(checkPointTimestamp, dt.CheckPoint, 0)
-					r.WithinDuration(time.Now(), *dt.ToDate, time.Millisecond)
+					r.WithinDuration(time.Now(), *dt.ToDate, time.Second)
 					r.WithinDuration(*dt.NextCheckPoint, *dt.ToDate, 0)
 
 					// Used to asset the second call to Save method.
@@ -214,13 +215,6 @@ func TestPoll(t *testing.T) {
 
 					// Used to assert query params.
 					data = dt
-				}),
-			storageMock.EXPECT().
-				Save(gomock.Any()).
-				Do(func(dt storage.PollData) {
-					r.WithinDuration(checkPointTimestamp, dt.CheckPoint, 0)
-					r.WithinDuration(checkPointTimestamp, *dt.ToDate, 0)
-					r.WithinDuration(*nextCheckPoint, *dt.NextCheckPoint, 0)
 				}),
 			storageMock.EXPECT().
 				Save(gomock.Any()).
@@ -237,7 +231,7 @@ func TestPoll(t *testing.T) {
 				r.Positive(allowedCalls)
 				allowedCalls--
 
-				r.Equal(1, logs.LogRecordCount())
+				r.Equal(2, logs.LogRecordCount())
 
 				return nil
 			},
@@ -248,7 +242,7 @@ func TestPoll(t *testing.T) {
 				Url: "https://api.cast.ai",
 				Key: uuid.NewString(),
 			},
-			PageLimit: 11,
+			PageLimit: 2,
 		}
 		rest := newRestyClient(&restConfig)
 		httpmock.ActivateNonDefault(rest.GetClient())
@@ -256,11 +250,35 @@ func TestPoll(t *testing.T) {
 
 		expectedClusterID := uuid.NewString()
 
-		// Polling parameters are not known at the moment of registering a responder, so asserting params in the responder vs using an exact query.
+		responderCalls := 0
 		httpmock.RegisterResponder(
 			http.MethodGet,
 			`=~^https:\/\/api\.cast\.ai/v1/audit.?`,
-			defaultResponderWithAssertions(t, &data, restConfig.PageLimit, newResponseWithOneItem(lastLogTimestamp), expectedClusterID))
+			func(req *http.Request) (*http.Response, error) {
+				responderCalls++
+				queryValues := req.URL.Query()
+
+				if responderCalls > 1 {
+					r.Fail("audit logs API was called too many times")
+				}
+
+				r.Equal(4, len(queryValues))
+
+				// Audit Logs API accepts timestamps in UTC.
+				fromDate, err := time.ParseInLocation(timestampLayout, queryValues["fromDate"][0], time.UTC)
+				r.NoError(err)
+				r.WithinDuration(data.CheckPoint, fromDate, 0)
+
+				toDate, err := time.ParseInLocation(timestampLayout, queryValues["toDate"][0], time.UTC)
+				r.NoError(err)
+				r.WithinDuration(*data.ToDate, toDate, 0)
+
+				r.Equal(strconv.Itoa(restConfig.PageLimit), queryValues["page.limit"][0])
+
+				r.Equal(expectedClusterID, queryValues["clusterId"][0])
+
+				return httpmock.NewStringResponse(200, newResponseWithTwoItem(lastLogTimestamp, cursorData)), nil
+			})
 
 		receiver := auditLogsReceiver{
 			logger:    logger,

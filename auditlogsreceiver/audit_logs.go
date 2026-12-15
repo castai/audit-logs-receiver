@@ -156,14 +156,16 @@ func (a *auditLogsReceiver) poll(ctx context.Context, stopFunc func()) error {
 			break
 		}
 
-		// Shifting ToDate towards the current check point with every processed page.
-		// The API rounds query bounds to whole minutes, so returned events can be
-		// older than the check point; the frontier is clamped to keep the persisted
-		// state valid for the startup validation.
-		pollData.ToDate = lastAuditLogTimestamp
-		if pollData.ToDate.Before(pollData.CheckPoint) {
-			pollData.ToDate = new(pollData.CheckPoint)
+		// The API rounds query bounds to whole minutes, so it can return events
+		// older than the check point; those were already ingested by the previous
+		// poll cycle, so pagination stops once the last item of the page is before
+		// the check point. This also keeps the persisted to_date within bounds.
+		if lastAuditLogTimestamp.Before(pollData.CheckPoint) {
+			break
 		}
+
+		// Shifting ToDate towards the current check point with every processed page.
+		pollData.ToDate = lastAuditLogTimestamp
 		err = a.storage.Save(pollData)
 		if err != nil {
 			return err

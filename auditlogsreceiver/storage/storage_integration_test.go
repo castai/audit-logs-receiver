@@ -60,4 +60,33 @@ func TestPersistentStorage(t *testing.T) {
 		r.NoError(err)
 		defer jsonFile.Close() //nolint best effort - implicit
 	})
+
+	t.Run("when to_date is before check_point then it is clamped and the state loads", func(t *testing.T) {
+		r := require.New(t)
+
+		checkPoint := time.Now()
+		p := PollData{
+			CheckPoint:     checkPoint,
+			NextCheckPoint: lo.ToPtr(checkPoint.Add(2 * time.Second)),
+			ToDate:         lo.ToPtr(checkPoint.Add(-1 * time.Second)),
+		}
+		jsonBytes, err := json.Marshal(&p)
+		r.NoError(err)
+
+		filename := uuid.NewString() + ".json"
+		err = os.WriteFile(filename, jsonBytes, os.ModePerm)
+		r.NoError(err)
+		defer func() {
+			err = os.Remove(filename)
+			r.NoError(err)
+		}()
+
+		s, err := NewPersistentStorage(logger, filename)
+		r.NoError(err)
+
+		got := s.Get()
+		r.WithinDuration(checkPoint, got.CheckPoint, 0)
+		r.WithinDuration(checkPoint, *got.ToDate, 0)
+		r.WithinDuration(*p.NextCheckPoint, *got.NextCheckPoint, 0)
+	})
 }

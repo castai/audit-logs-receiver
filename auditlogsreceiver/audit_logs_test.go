@@ -184,6 +184,117 @@ func TestPoll(t *testing.T) {
 		r.NoError(err)
 	})
 
+	t.Run("when a full page of returned items is older than the check point then pagination stops", func(t *testing.T) {
+		r := require.New(t)
+		ctx := context.Background()
+		checkPointTimestamp := time.Now().Add(-10 * time.Second)
+		lastLogTimestamp := time.Now().Add(-11 * time.Second)
+		cursorData := uuid.NewString()
+
+		mockCtrl := gomock.NewController(t)
+		defer mockCtrl.Finish()
+
+		storageMock := mock_storage.NewMockStorage(mockCtrl)
+		var nextCheckPoint *time.Time
+		var data storage.PollData
+		gomock.InOrder(
+			storageMock.EXPECT().
+				Get().
+				Return(storage.PollData{
+					CheckPoint: checkPointTimestamp,
+				}),
+			storageMock.EXPECT().
+				Save(gomock.Any()).
+				Do(func(dt storage.PollData) {
+					r.WithinDuration(checkPointTimestamp, dt.CheckPoint, 0)
+					r.WithinDuration(time.Now(), *dt.ToDate, time.Second)
+					r.WithinDuration(*dt.NextCheckPoint, *dt.ToDate, 0)
+
+					// Used to asset the second call to Save method.
+					nextCheckPoint = dt.NextCheckPoint
+
+					// Used to assert query params.
+					data = dt
+				}),
+			storageMock.EXPECT().
+				Save(gomock.Any()).
+				Do(func(dt storage.PollData) {
+					r.WithinDuration(*nextCheckPoint, dt.CheckPoint, 0)
+					r.Empty(dt.ToDate)
+					r.Empty(dt.NextCheckPoint)
+				}),
+		)
+
+		allowedCalls := 1
+		consumerMock := logsConsumerMock{
+			ConsumeLogsFunc: func(logs plog.Logs) error {
+				r.Positive(allowedCalls)
+				allowedCalls--
+
+				r.Equal(2, logs.LogRecordCount())
+
+				return nil
+			},
+		}
+
+		restConfig := Config{
+			API: API{
+				Url: "https://api.cast.ai",
+				Key: uuid.NewString(),
+			},
+			PageLimit: 2,
+		}
+		rest := newRestyClient(&restConfig)
+		httpmock.ActivateNonDefault(rest.GetClient())
+		defer httpmock.Reset()
+
+		expectedClusterID := uuid.NewString()
+
+		responderCalls := 0
+		httpmock.RegisterResponder(
+			http.MethodGet,
+			`=~^https:\/\/api\.cast\.ai/v1/audit.?`,
+			func(req *http.Request) (*http.Response, error) {
+				responderCalls++
+				queryValues := req.URL.Query()
+
+				if responderCalls > 1 {
+					r.Fail("audit logs API was called too many times")
+				}
+
+				r.Equal(4, len(queryValues))
+
+				// Audit Logs API accepts timestamps in UTC.
+				fromDate, err := time.ParseInLocation(timestampLayout, queryValues["fromDate"][0], time.UTC)
+				r.NoError(err)
+				r.WithinDuration(data.CheckPoint, fromDate, 0)
+
+				toDate, err := time.ParseInLocation(timestampLayout, queryValues["toDate"][0], time.UTC)
+				r.NoError(err)
+				r.WithinDuration(*data.ToDate, toDate, 0)
+
+				r.Equal(strconv.Itoa(restConfig.PageLimit), queryValues["page.limit"][0])
+
+				r.Equal(expectedClusterID, queryValues["clusterId"][0])
+
+				return httpmock.NewStringResponse(200, newResponseWithTwoItem(lastLogTimestamp, cursorData)), nil
+			})
+
+		receiver := auditLogsReceiver{
+			logger:    logger,
+			pageLimit: restConfig.PageLimit,
+			filter: filters{
+				clusterID: &expectedClusterID,
+			},
+			storage:  storageMock,
+			rest:     rest,
+			consumer: consumerMock,
+		}
+		err := receiver.poll(ctx, nil)
+		r.NoError(err)
+		r.Equal(0, allowedCalls)
+	})
+
 	t.Run("when polling audit logs using correct parameters and pagination is involved then a response is processed correctly", func(t *testing.T) {
 		r := require.New(t)
 		ctx := context.Background()

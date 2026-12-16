@@ -94,6 +94,8 @@ func NewPersistentStorage(logger *zap.Logger, filename string) (Storage, error) 
 		return nil, fmt.Errorf("parsing poll data configuration file: %w", err)
 	}
 
+	storage.repair()
+
 	// Format validation is done by JSON unmarshaller, so here it is only 'semantic' validations.
 	err = storage.validate()
 	if err != nil {
@@ -144,4 +146,20 @@ func (s *persistentStorage) validate() error {
 	}
 
 	return nil
+}
+
+// repair clamps to_date to check_point when to_date is before check_point.
+// Files with such states were written by older receiver versions, and they
+// fail validation on startup. Clamping keeps the receiver startable.
+func (s *persistentStorage) repair() {
+	if s.pollData.ToDate == nil || !s.pollData.ToDate.Before(s.pollData.CheckPoint) {
+		return
+	}
+
+	s.logger.Warn("poll data file has to_date before check_point, clamping to_date to check_point",
+		zap.Time("check_point", s.pollData.CheckPoint),
+		zap.Time("to_date", *s.pollData.ToDate),
+	)
+	clamped := s.pollData.CheckPoint
+	s.pollData.ToDate = &clamped
 }

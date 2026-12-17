@@ -189,7 +189,7 @@ func CreateReceiver(_ context.Context, settings receiver.Settings, config compon
 
 	clientOpts := []func(*Client){WithTimeout(conf.API.Timeout)}
 	if conf.Enterprise {
-		clientOpts = append(clientOpts, WithEnterprise())
+		clientOpts = append(clientOpts, WithEnterprise(conf.OrganizationID))
 	}
 
 	return &Receiver{

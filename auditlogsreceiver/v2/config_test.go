@@ -31,10 +31,11 @@ func TestConfigValidate(t *testing.T) {
 
 	t.Run("OKWithEnterprise", func(t *testing.T) {
 		config := &Config{
-			API:          APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
-			PollInterval: defaultPollInterval,
-			PageLimit:    defaultPageLimit,
-			Enterprise:   true,
+			API:            APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
+			PollInterval:   defaultPollInterval,
+			PageLimit:      defaultPageLimit,
+			Enterprise:     true,
+			OrganizationID: "11111111-2222-3333-4444-555555555555",
 		}
 
 		require.NoError(t, config.Validate())
@@ -45,6 +46,15 @@ func TestConfigValidate(t *testing.T) {
 			config  *Config
 			errText string
 		}{
+			"EnterpriseMissingOrganizationID": {
+				config: &Config{
+					API:          APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
+					PollInterval: defaultPollInterval,
+					PageLimit:    defaultPageLimit,
+					Enterprise:   true,
+				},
+				errText: "organization_id must be specified when enterprise is enabled",
+			},
 			"MissingURL": {
 				config: &Config{
 					API:          APIConfig{URL: "", Timeout: defaultTimeout},

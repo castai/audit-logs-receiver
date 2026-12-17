@@ -54,6 +54,7 @@ type Config struct {
 	PageLimit      int           `mapstructure:"page_limit"`
 	IncludeBody    bool          `mapstructure:"include_body"`
 	Enterprise     bool          `mapstructure:"enterprise"`
+	OrganizationID string        `mapstructure:"organization_id"`
 	Lookback       time.Duration `mapstructure:"lookback"`
 	CheckpointFile string        `mapstructure:"checkpoint_file"`
 	Filters        FilterConfig  `mapstructure:"filters"`
@@ -91,6 +92,9 @@ func (c *Config) Validate() error {
 	}
 	if c.PageLimit < 1 || c.PageLimit > 250 {
 		return errors.New("page_limit must be between 1 and 250")
+	}
+	if c.Enterprise && c.OrganizationID == "" {
+		return errors.New("organization_id must be specified when enterprise is enabled")
 	}
 	if c.Lookback < 0 {
 		return errors.New("lookback must not be negative")

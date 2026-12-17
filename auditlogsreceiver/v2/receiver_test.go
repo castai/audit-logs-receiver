@@ -195,7 +195,7 @@ func TestReceiverEnterprise(t *testing.T) {
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/v2/audit/enterprise/events", r.URL.Path)
+		assert.Equal(t, "/v2/audit/enterprise/org-parent/events", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		assert.NoError(t, json.NewEncoder(w).Encode(ListEventsResponse{
 			Events: events,
@@ -206,11 +206,12 @@ func TestReceiverEnterprise(t *testing.T) {
 
 	sink := &consumertest.LogsSink{}
 	config := &Config{
-		API:          APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
-		PollInterval: 10 * time.Millisecond,
-		PageLimit:    100,
-		Lookback:     5 * time.Minute,
-		Enterprise:   true,
+		API:            APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
+		PollInterval:   10 * time.Millisecond,
+		PageLimit:      100,
+		Lookback:       5 * time.Minute,
+		Enterprise:     true,
+		OrganizationID: "org-parent",
 	}
 
 	rec, err := CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, config, sink)
@@ -295,7 +296,7 @@ func TestReceiverEnterpriseModeSwitch(t *testing.T) {
 	phase1 := len(gotFroms)
 	mu.Unlock()
 
-	wantPath.Store("/v2/audit/enterprise/events")
+	wantPath.Store("/v2/audit/enterprise/ent-org/events")
 	sink2 := &consumertest.LogsSink{}
 	rec2, err := CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, &Config{
 		API:            APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
@@ -304,6 +305,7 @@ func TestReceiverEnterpriseModeSwitch(t *testing.T) {
 		Lookback:       5 * time.Minute,
 		CheckpointFile: cpFile,
 		Enterprise:     true,
+		OrganizationID: "ent-org",
 	}, sink2)
 	require.NoError(t, err)
 

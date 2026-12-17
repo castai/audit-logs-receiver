@@ -14,20 +14,24 @@ import (
 
 const (
 	auditEventsPath = "/v2/audit/events"
-	// auditEventsEnterprisePath is the enterprise-scoped endpoint. It returns events for the
-	// authenticated org and all its child organizations via server-side org-tree expansion.
-	// The response shape matches /v2/audit/events; each event's tenantId identifies the org
-	// that produced it, enabling child-org attribution.
-	auditEventsEnterprisePath = "/v2/audit/enterprise/events"
+	// auditEventsEnterprisePath is the organization-scoped enterprise endpoint
+	// format. The API returns events for the organization named in the path and
+	// all its child organizations via server-side org-tree expansion. Authorization
+	// is evaluated against the organization in the path, so it must be the
+	// organization the API key belongs to. The response shape matches
+	// /v2/audit/events; each event's tenantId identifies the org that produced it,
+	// enabling child-org attribution.
+	auditEventsEnterprisePath = "/v2/audit/enterprise/%s/events"
 	defaultClientTimeout      = 30 * time.Second
 )
 
 // Client is an HTTP client for the CAST AI Audit v2 API.
 type Client struct {
-	httpClient *http.Client
-	baseURL    string
-	apiKey     string
-	enterprise bool
+	httpClient     *http.Client
+	baseURL        string
+	apiKey         string
+	enterprise     bool
+	organizationID string
 }
 
 // WithTimeout sets the HTTP client timeout.
@@ -44,11 +48,13 @@ func WithHTTPClient(h *http.Client) func(*Client) {
 	}
 }
 
-// WithEnterprise configures the client to use the enterprise audit events
-// endpoint, which returns events for the authenticated org and all its child orgs.
-func WithEnterprise() func(*Client) {
+// WithEnterprise configures the client to use the organization-scoped
+// enterprise audit events endpoint for organizationID, which returns events
+// for that organization and all its child organizations.
+func WithEnterprise(organizationID string) func(*Client) {
 	return func(c *Client) {
 		c.enterprise = true
+		c.organizationID = organizationID
 	}
 }
 
@@ -137,7 +143,7 @@ type ListEventsParams struct {
 func (c *Client) ListEvents(ctx context.Context, params ListEventsParams) (*ListEventsResponse, error) {
 	path := auditEventsPath
 	if c.enterprise {
-		path = auditEventsEnterprisePath
+		path = fmt.Sprintf(auditEventsEnterprisePath, url.PathEscape(c.organizationID))
 	}
 	reqURL := c.baseURL + path
 

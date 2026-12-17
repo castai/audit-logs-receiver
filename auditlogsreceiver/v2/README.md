@@ -43,7 +43,8 @@ CASTAI_API_URL=https://api.cast.ai CASTAI_API_KEY=<api_access_key> \
 | `poll_interval` | duration | `10s` | Interval between poll cycles |
 | `page_limit` | int | `100` | Max records per API page (1–250). The API may return fewer records than requested when `include_body` is true |
 | `include_body` | bool | `false` | Include the full event body (JSON payload, e.g. changelogs, cluster details) in each log record. When enabled, the body is attached as a structured `event.body` attribute. Defaults to `false` for backward compatibility. |
-| `enterprise` | bool | `false` | Ingest audit events for the enterprise organization and all its child organizations (uses the enterprise-scoped API endpoint; each event's tenant.id identifies the producing organization). |
+| `enterprise` | bool | `false` | Ingest audit events for the enterprise organization and all its child organizations (uses the organization-scoped enterprise API endpoint; each event's tenant.id identifies the producing organization). |
+| `organization_id` | string | *(required when `enterprise` is true)* | ID of the enterprise (parent) organization to ingest events for. The API evaluates authorization against this organization, so it must be the organization the API key belongs to. |
 | `lookback` | duration | `0s` | On first run (no checkpoint), fetch events from this far back. If omitted, starts from the current time. |
 | `checkpoint_file` | string | *(empty)* | Path to checkpoint file. Empty = in-memory (lost on restart). Set to a file path for persistent checkpointing. |
 | `filters.search` | string | *(empty)* | Full-text search query |
@@ -85,7 +86,7 @@ service:
 
 ### Enterprise organizations
 
-Enterprise customers with a parent organization and multiple child organizations can ingest audit events for the entire org tree with a single receiver instance and a single API key. Set `enterprise: true` and use an API key that belongs to the enterprise (parent) organization:
+Enterprise customers with a parent organization and multiple child organizations can ingest audit events for the entire org tree with a single receiver instance and a single API key. Set `enterprise: true` with the `organization_id` of the enterprise (parent) organization, and use an API key that belongs to that organization:
 
 ```yaml
 receivers:
@@ -94,13 +95,14 @@ receivers:
       url: ${env:CASTAI_API_URL}
       key: ${env:CASTAI_API_KEY}   # API key of the enterprise (parent) org
     enterprise: true
+    organization_id: 11111111-2222-3333-4444-555555555555
     checkpoint_file: ./audit_logs_v2_checkpoint.json
     lookback: 1h
 ```
 
 How it works:
 
-- The receiver polls the enterprise-scoped API endpoint (`GET /v2/audit/enterprise/events`) instead of the default one. The CAST AI API expands the organization tree server-side and returns a single merged, cursor-paginated stream covering the enterprise organization and all of its child organizations.
+- The receiver polls the organization-scoped enterprise API endpoint (`GET /v2/audit/enterprise/{organizationId}/events`) instead of the default one. The CAST AI API expands the organization tree server-side and returns a single merged, cursor-paginated stream covering the enterprise organization and all of its child organizations. Authorization is evaluated against the organization in the request path, so `organization_id` must be the organization the API key belongs to.
 - The receiver stays a single-stream poller: no per-child-org configuration, API keys, or cursors are needed, and no org discovery happens client-side.
 - Each event's `tenant.id` attribute identifies the organization that produced it — the parent or any child org — so downstream consumers can attribute every event to a specific organization.
 - All other configuration (filters, checkpointing, lookback, `include_body`) applies to the merged stream exactly as in single-tenant mode.
@@ -108,7 +110,7 @@ How it works:
 Notes:
 
 - The `enterprise` flag is available only in the v2 receiver.
-- Using `enterprise: true` with an API key that belongs to a regular (non-enterprise) organization is harmless: the API simply returns that organization's own events, and no client-side entitlement validation is performed.
+- The organization named by `organization_id` must be an enterprise (parent) organization: the API rejects the request otherwise. No client-side entitlement validation is performed — the API enforces it.
 
 #### Switching `enterprise` on or off
 

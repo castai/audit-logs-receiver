@@ -13,9 +13,14 @@ import (
 
 // State tracks the receiver's position in the audit event stream.
 type State struct {
-	From   time.Time `json:"from"`
-	To     time.Time `json:"to,omitempty"`
-	Cursor string    `json:"cursor,omitempty"`
+	From time.Time `json:"from"`
+	To   time.Time `json:"to,omitempty"`
+	// OrganizationID records the organization whose stream the cursor was
+	// minted for. It is empty when the receiver polls the non-enterprise
+	// endpoint or the checkpoint predates the field, and lets the receiver
+	// refuse a checkpoint written for a different organization.
+	OrganizationID string `json:"organizationId,omitempty"`
+	Cursor         string `json:"cursor,omitempty"`
 }
 
 // Memory is a checkpoint store that keeps state in memory.

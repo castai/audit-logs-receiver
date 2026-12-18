@@ -2,7 +2,10 @@ package auditlogsreceiver
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/collector/component"
@@ -15,6 +18,9 @@ const (
 	defaultPollInterval = 10 * time.Second
 	defaultPageLimit    = 100
 )
+
+// organizationIDPattern matches the UUID form of a CAST AI organization ID.
+var organizationIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // APIConfig holds API configuration.
 type APIConfig struct {
@@ -54,6 +60,7 @@ type Config struct {
 	PageLimit      int           `mapstructure:"page_limit"`
 	IncludeBody    bool          `mapstructure:"include_body"`
 	Enterprise     bool          `mapstructure:"enterprise"`
+	OrganizationID string        `mapstructure:"organization_id"`
 	Lookback       time.Duration `mapstructure:"lookback"`
 	CheckpointFile string        `mapstructure:"checkpoint_file"`
 	Filters        FilterConfig  `mapstructure:"filters"`
@@ -91,6 +98,16 @@ func (c *Config) Validate() error {
 	}
 	if c.PageLimit < 1 || c.PageLimit > 250 {
 		return errors.New("page_limit must be between 1 and 250")
+	}
+	organizationID := strings.TrimSpace(c.OrganizationID)
+	if c.Enterprise && organizationID == "" {
+		return errors.New("organization_id must be specified when enterprise is enabled")
+	}
+	if c.Enterprise && !organizationIDPattern.MatchString(organizationID) {
+		return fmt.Errorf("organization_id %q is not a valid organization ID", organizationID)
+	}
+	if !c.Enterprise && c.OrganizationID != "" {
+		return errors.New("organization_id requires enterprise to be enabled")
 	}
 	if c.Lookback < 0 {
 		return errors.New("lookback must not be negative")

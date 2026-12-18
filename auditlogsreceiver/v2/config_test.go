@@ -55,6 +55,35 @@ func TestConfigValidate(t *testing.T) {
 				},
 				errText: "organization_id must be specified when enterprise is enabled",
 			},
+			"EnterpriseWhitespaceOrganizationID": {
+				config: &Config{
+					API:            APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
+					PollInterval:   defaultPollInterval,
+					PageLimit:      defaultPageLimit,
+					Enterprise:     true,
+					OrganizationID: "   ",
+				},
+				errText: "organization_id must be specified when enterprise is enabled",
+			},
+			"EnterpriseInvalidOrganizationID": {
+				config: &Config{
+					API:            APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
+					PollInterval:   defaultPollInterval,
+					PageLimit:      defaultPageLimit,
+					Enterprise:     true,
+					OrganizationID: "not-a-uuid",
+				},
+				errText: `organization_id "not-a-uuid" is not a valid organization ID`,
+			},
+			"OrganizationIDWithoutEnterprise": {
+				config: &Config{
+					API:            APIConfig{URL: "https://api.cast.ai", Key: "foobar", Timeout: defaultTimeout},
+					PollInterval:   defaultPollInterval,
+					PageLimit:      defaultPageLimit,
+					OrganizationID: "11111111-2222-3333-4444-555555555555",
+				},
+				errText: "organization_id requires enterprise to be enabled",
+			},
 			"MissingURL": {
 				config: &Config{
 					API:          APIConfig{URL: "", Timeout: defaultTimeout},

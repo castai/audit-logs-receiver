@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,12 +46,13 @@ type EventsLister interface {
 
 // Receiver is an audit logs receiver.
 type Receiver struct {
-	config      *Config
-	lister      EventsLister
-	consumer    consumer.Logs
-	checkpoint  Checkpointer
-	logger      *zap.Logger
-	logsBuilder *metadata.LogsBuilder
+	config         *Config
+	organizationID string
+	lister         EventsLister
+	consumer       consumer.Logs
+	checkpoint     Checkpointer
+	logger         *zap.Logger
+	logsBuilder    *metadata.LogsBuilder
 
 	wg     sync.WaitGroup
 	cancel context.CancelFunc
@@ -163,6 +165,7 @@ func (r *Receiver) Next(ctx context.Context) error {
 	} else {
 		state.Cursor = resp.NextCursor
 	}
+	state.OrganizationID = r.organizationID
 
 	if err := r.checkpoint.Set(state); err != nil {
 		return fmt.Errorf("saving checkpoint: %w", err)
@@ -187,18 +190,35 @@ func CreateReceiver(_ context.Context, settings receiver.Settings, config compon
 		return nil, fmt.Errorf("creating checkpoint store: %w", err)
 	}
 
+	organizationID := ""
+	if conf.Enterprise {
+		organizationID = strings.TrimSpace(conf.OrganizationID)
+	}
+
+	// A checkpoint written for another organization's stream cannot be
+	// resumed for this one: the cursor would silently skip or replay events.
+	// Either side naming no organization is compatible, so the documented
+	// enterprise on/off toggle keeps working with a shared checkpoint.
+	if state := cp.Get(); state.OrganizationID != "" && organizationID != "" && state.OrganizationID != organizationID {
+		return nil, fmt.Errorf(
+			"checkpoint was written for organization %s but the receiver is configured for organization %s: delete the checkpoint file or set organization_id back",
+			state.OrganizationID, organizationID,
+		)
+	}
+
 	clientOpts := []func(*Client){WithTimeout(conf.API.Timeout)}
 	if conf.Enterprise {
-		clientOpts = append(clientOpts, WithEnterprise(conf.OrganizationID))
+		clientOpts = append(clientOpts, WithEnterprise(organizationID))
 	}
 
 	return &Receiver{
-		config:      conf,
-		lister:      NewClient(conf.API.URL, conf.API.Key, clientOpts...),
-		consumer:    logs,
-		checkpoint:  cp,
-		logger:      settings.Logger,
-		logsBuilder: metadata.NewLogsBuilder(settings),
+		config:         conf,
+		organizationID: organizationID,
+		lister:         NewClient(conf.API.URL, conf.API.Key, clientOpts...),
+		consumer:       logs,
+		checkpoint:     cp,
+		logger:         settings.Logger,
+		logsBuilder:    metadata.NewLogsBuilder(settings),
 	}, nil
 }
 

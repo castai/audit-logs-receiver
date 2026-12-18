@@ -273,6 +273,30 @@ func TestListEventsEnterprisePath(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("EnterprisePathEscapesOrganizationID", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// EscapedPath pins the exact encoded form, so the assertion
+			// catches both missing and double encoding of the ID.
+			assert.Equal(t, "/v2/audit/enterprise/a%2Fb%20c/events", r.URL.EscapedPath())
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			assert.NoError(t, json.NewEncoder(w).Encode(ListEventsResponse{}))
+		}))
+		t.Cleanup(ts.Close)
+
+		c := NewClient(ts.URL, "enterprise-key", WithEnterprise("a/b c"))
+		_, err := c.ListEvents(context.Background(), ListEventsParams{PageLimit: 50})
+		require.NoError(t, err)
+	})
+
+	t.Run("EnterpriseWithoutOrganizationIDFails", func(t *testing.T) {
+		c := NewClient("https://api.cast.ai", "enterprise-key", WithEnterprise(""))
+		_, err := c.ListEvents(context.Background(), ListEventsParams{PageLimit: 50})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "organization ID must be set for the enterprise endpoint")
+	})
+
 	t.Run("DefaultPathWithoutOption", func(t *testing.T) {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/v2/audit/events", r.URL.Path)

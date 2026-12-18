@@ -3,6 +3,7 @@ package auditlogsreceiver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -141,6 +142,9 @@ type ListEventsParams struct {
 
 // ListEvents retrieves audit events from the v2 API.
 func (c *Client) ListEvents(ctx context.Context, params ListEventsParams) (*ListEventsResponse, error) {
+	if c.enterprise && c.organizationID == "" {
+		return nil, errors.New("organization ID must be set for the enterprise endpoint")
+	}
 	path := auditEventsPath
 	if c.enterprise {
 		path = fmt.Sprintf(auditEventsEnterprisePath, url.PathEscape(c.organizationID))

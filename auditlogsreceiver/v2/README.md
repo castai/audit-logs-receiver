@@ -44,7 +44,7 @@ CASTAI_API_URL=https://api.cast.ai CASTAI_API_KEY=<api_access_key> \
 | `page_limit` | int | `100` | Max records per API page (1–250). The API may return fewer records than requested when `include_body` is true |
 | `include_body` | bool | `false` | Include the full event body (JSON payload, e.g. changelogs, cluster details) in each log record. When enabled, the body is attached as a structured `event.body` attribute. Defaults to `false` for backward compatibility. |
 | `enterprise` | bool | `false` | Ingest audit events for the enterprise organization and all its child organizations (uses the organization-scoped enterprise API endpoint; each event's tenant.id identifies the producing organization). |
-| `organization_id` | string | *(required when `enterprise` is true)* | ID of the enterprise (parent) organization to ingest events for. The API evaluates authorization against this organization, so it must be the organization the API key belongs to. |
+| `organization_id` | string | *(required when `enterprise` is true)* | UUID of the enterprise (parent) organization to ingest events for. The API evaluates authorization against this organization, so it must be the organization the API key belongs to. Rejected unless `enterprise` is enabled. |
 | `lookback` | duration | `0s` | On first run (no checkpoint), fetch events from this far back. If omitted, starts from the current time. |
 | `checkpoint_file` | string | *(empty)* | Path to checkpoint file. Empty = in-memory (lost on restart). Set to a file path for persistent checkpointing. |
 | `filters.search` | string | *(empty)* | Full-text search query |
@@ -118,6 +118,8 @@ The checkpoint is time-based and shared by both endpoints, so toggling `enterpri
 
 - Events from the currently open polling window may be re-emitted once after the switch (the receiver is at-least-once).
 - Events from child organizations that occurred before the switch are not backfilled. To re-ingest a window of history after enabling `enterprise`, set `lookback` or delete the checkpoint file and restart.
+
+Changing `organization_id` is different: the checkpoint records the organization it was written for, and the receiver refuses to start when it finds a checkpoint belonging to a different organization — resuming another organization's cursor could silently skip or replay events. Delete the `checkpoint_file` (or set `organization_id` back) when switching organizations.
 
 ### Attribute mapping
 

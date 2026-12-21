@@ -195,7 +195,7 @@ func TestReceiverEnterprise(t *testing.T) {
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/v2/audit/enterprise/events", r.URL.Path)
+		assert.Equal(t, "/v2/audit/enterprise/11111111-2222-3333-4444-555555555555/events", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		assert.NoError(t, json.NewEncoder(w).Encode(ListEventsResponse{
 			Events: events,
@@ -206,11 +206,12 @@ func TestReceiverEnterprise(t *testing.T) {
 
 	sink := &consumertest.LogsSink{}
 	config := &Config{
-		API:          APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
-		PollInterval: 10 * time.Millisecond,
-		PageLimit:    100,
-		Lookback:     5 * time.Minute,
-		Enterprise:   true,
+		API:            APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
+		PollInterval:   10 * time.Millisecond,
+		PageLimit:      100,
+		Lookback:       5 * time.Minute,
+		Enterprise:     true,
+		OrganizationID: "11111111-2222-3333-4444-555555555555",
 	}
 
 	rec, err := CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, config, sink)
@@ -227,6 +228,45 @@ func TestReceiverEnterprise(t *testing.T) {
 
 	require.Contains(t, byEventID, "event-child")
 	assert.Equal(t, "org-child-a", byEventID["event-child"])
+}
+
+func TestReceiverEnterpriseOrganizationMismatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		assert.NoError(t, json.NewEncoder(w).Encode(ListEventsResponse{}))
+	}))
+	t.Cleanup(server.Close)
+
+	cpFile := filepath.Join(t.TempDir(), "checkpoint.json")
+
+	newConfig := func(organizationID string) *Config {
+		return &Config{
+			API:            APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
+			PollInterval:   10 * time.Millisecond,
+			PageLimit:      100,
+			Lookback:       5 * time.Minute,
+			CheckpointFile: cpFile,
+			Enterprise:     true,
+			OrganizationID: organizationID,
+		}
+	}
+
+	sink := &consumertest.LogsSink{}
+	rec, err := CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, newConfig("11111111-2222-3333-4444-555555555555"), sink)
+	require.NoError(t, err)
+
+	require.NoError(t, rec.Start(context.Background(), nil))
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(cpFile)
+		return err == nil
+	}, time.Second, 10*time.Millisecond)
+	require.NoError(t, rec.Shutdown(context.Background()))
+
+	// A checkpoint written for one organization's stream must not be resumed
+	// for another: the receiver refuses to start instead.
+	_, err = CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, newConfig("99999999-8888-7777-6666-555555555555"), sink)
+	require.Error(t, err)
+	require.ErrorContains(t, err, "checkpoint was written for organization 11111111-2222-3333-4444-555555555555")
 }
 
 func TestReceiverEnterpriseModeSwitch(t *testing.T) {
@@ -290,12 +330,16 @@ func TestReceiverEnterpriseModeSwitch(t *testing.T) {
 	require.NoError(t, rec.Start(context.Background(), nil))
 	require.Eventually(t, func() bool { return len(collectedEventIDs(sink1)) >= 2 }, time.Second, 10*time.Millisecond)
 	require.NoError(t, rec.Shutdown(context.Background()))
+	// Let a phase-1 request still in flight on the test server finish before
+	// the expected path flips, so its path assertion cannot observe the
+	// phase-2 value.
+	time.Sleep(50 * time.Millisecond)
 
 	mu.Lock()
 	phase1 := len(gotFroms)
 	mu.Unlock()
 
-	wantPath.Store("/v2/audit/enterprise/events")
+	wantPath.Store("/v2/audit/enterprise/99999999-8888-7777-6666-555555555555/events")
 	sink2 := &consumertest.LogsSink{}
 	rec2, err := CreateReceiver(t.Context(), receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}, &Config{
 		API:            APIConfig{URL: server.URL, Key: "api.key", Timeout: defaultTimeout},
@@ -304,6 +348,7 @@ func TestReceiverEnterpriseModeSwitch(t *testing.T) {
 		Lookback:       5 * time.Minute,
 		CheckpointFile: cpFile,
 		Enterprise:     true,
+		OrganizationID: "99999999-8888-7777-6666-555555555555",
 	}, sink2)
 	require.NoError(t, err)
 

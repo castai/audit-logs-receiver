@@ -244,6 +244,18 @@ func (a *auditLogsReceiver) processAuditLogs(ctx context.Context, auditLogsMap m
 		// Dumping content of the Audit Logs to the console.
 		a.logger.Info("processing new audit log", zap.Any("data", item))
 
+		str, ok := item["time"].(string)
+		if !ok {
+			a.logger.Warn("invalid item's time type, skipping", zap.Any("time", item["time"]))
+			continue
+		}
+
+		auditLogTimestamp, parseErr := time.Parse(timestampLayout, str)
+		if parseErr != nil {
+			a.logger.Warn("item's time was not recognized, skipping", zap.Any("time", str), zap.Error(parseErr))
+			continue
+		}
+
 		attributesMap := map[string]interface{}{
 			"id":          item["id"],
 			"eventType":   item["eventType"],
@@ -261,18 +273,6 @@ func (a *auditLogsReceiver) processAuditLogs(ctx context.Context, auditLogsMap m
 			return nil, err
 		}
 
-		str, ok := item["time"].(string)
-		if !ok {
-			a.logger.Warn("invalid item's time type, skipping", zap.Any("time", str))
-			continue
-		}
-
-		var auditLogTimestamp time.Time
-		auditLogTimestamp, err = time.Parse(timestampLayout, str)
-		if err != nil {
-			a.logger.Warn("item's time was not recognized, skipping", zap.Any("time", str), zap.Error(err))
-			continue
-		}
 		lastAuditLogTimestamp = &auditLogTimestamp
 
 		observedTime := pcommon.NewTimestampFromTime(time.Now())

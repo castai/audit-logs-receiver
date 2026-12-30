@@ -495,3 +495,86 @@ func TestPoll(t *testing.T) {
 		r.NoError(err)
 	})
 }
+
+func TestProcessAuditLogs(t *testing.T) {
+	logger := zap.NewNop()
+
+	t.Run("skips items with missing or non-string time without emitting log records", func(t *testing.T) {
+		r := require.New(t)
+		consumeCalled := false
+		receiver := auditLogsReceiver{
+			logger: logger,
+			consumer: logsConsumerMock{
+				ConsumeLogsFunc: func(logs plog.Logs) error {
+					consumeCalled = true
+					return nil
+				},
+			},
+		}
+
+		lastTS, err := receiver.processAuditLogs(context.Background(), map[string]interface{}{
+			"items": []interface{}{
+				map[string]interface{}{"id": "missing-time"},
+				map[string]interface{}{"id": "non-string-time", "time": 12345},
+			},
+		})
+		r.NoError(err)
+		r.Nil(lastTS)
+		r.False(consumeCalled)
+	})
+
+	t.Run("skips items with unparseable time without emitting log records or returning error", func(t *testing.T) {
+		r := require.New(t)
+		consumeCalled := false
+		receiver := auditLogsReceiver{
+			logger: logger,
+			consumer: logsConsumerMock{
+				ConsumeLogsFunc: func(logs plog.Logs) error {
+					consumeCalled = true
+					return nil
+				},
+			},
+		}
+
+		lastTS, err := receiver.processAuditLogs(context.Background(), map[string]interface{}{
+			"items": []interface{}{
+				map[string]interface{}{"id": "bad-time", "time": "not-a-timestamp"},
+			},
+		})
+		r.NoError(err)
+		r.Nil(lastTS)
+		r.False(consumeCalled)
+	})
+
+	t.Run("emits only valid items when mixed with malformed time items", func(t *testing.T) {
+		r := require.New(t)
+		validTime := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+		var consumedLogs plog.Logs
+		consumeCalls := 0
+		receiver := auditLogsReceiver{
+			logger: logger,
+			consumer: logsConsumerMock{
+				ConsumeLogsFunc: func(logs plog.Logs) error {
+					consumeCalls++
+					consumedLogs = logs
+					return nil
+				},
+			},
+		}
+
+		lastTS, err := receiver.processAuditLogs(context.Background(), map[string]interface{}{
+			"items": []interface{}{
+				map[string]interface{}{"id": "bad-time", "time": "invalid"},
+				map[string]interface{}{"id": "valid-item", "time": validTime.Format(timestampLayout)},
+				map[string]interface{}{"id": "missing-time"},
+			},
+		})
+		r.NoError(err)
+		r.NotNil(lastTS)
+		r.True(validTime.Equal(*lastTS))
+		r.Equal(1, consumeCalls)
+		r.Equal(1, consumedLogs.LogRecordCount())
+		rec := consumedLogs.ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0)
+		r.Equal(validTime.UnixNano(), rec.Timestamp().AsTime().UnixNano())
+	})
+}
